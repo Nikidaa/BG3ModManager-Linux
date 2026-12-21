@@ -1,5 +1,7 @@
 """Read only Mods/<folder>/meta.lsx from BG3 packages. No extraction to disk."""
 
+import os
+import re
 import struct
 import zlib
 from dataclasses import dataclass
@@ -139,7 +141,7 @@ class Mod:
         return node
 
 
-def read_package(path):
+def read_package(path, relative_name=None):
     with path.open("rb") as stream:
         for xml in metadata(stream):
             root = fromstring(xml, forbid_dtd=True)
@@ -154,18 +156,50 @@ def read_package(path):
                 if values.get("UUID") and values["UUID"] != "Game":
                     uid = str(UUID(values["UUID"]))
                     dependencies.append((uid, values.get("Name") or values.get("Folder") or uid))
-            yield Mod.parse(node, path.name, tuple(dependencies))
+            yield Mod.parse(node, relative_name or path.name, tuple(dependencies))
 
 
-def scan(directory: Path):
+def package_files(directory, warnings, watched):
+    """Walk only the selected Mods tree. A numbered part shares the base pak's index."""
+
+    def on_error(error):
+        warnings.append(f"Could not scan {error.filename} — {error.strerror}")
+
+    for root, folders, files in os.walk(directory, onerror=on_error):
+        root = Path(root)
+        watched.add(root)
+        folders[:] = sorted(
+            f for f in folders if f.casefold() not in {"localization", "bin", "data"}
+        )
+        packages = {name.casefold() for name in files if name.casefold().endswith(".pak")}
+        for name in sorted(files):
+            folded = name.casefold()
+            if folded not in packages:
+                continue
+            base = re.sub(r"_\d+\.pak$", ".pak", folded)
+            if base != folded and base in packages:
+                continue
+            path = root / name
+            try:
+                if path.is_file():
+                    watched.add(path)
+                    yield path
+            except OSError as error:
+                on_error(error)
+
+
+def scan(directory: Path, *, watched=None):
     mods, warnings = {}, []
-    if not directory.is_dir():
+    if watched is None:
+        watched = set()
+    if not os.path.isdir(directory):
+        if os.path.isdir(directory.parent / "PlayerProfiles"):
+            watched.add(directory.parent)
         return mods, [f"No Mods directory at {directory}"]
-    for path in sorted(directory.iterdir()):
-        if path.suffix.lower() != ".pak" or not path.is_file():
-            continue
+    for path in package_files(directory, warnings, watched):
+        relative = path.relative_to(directory).as_posix()
         try:
-            candidates = list(read_package(path))
+            candidates = list(read_package(path, relative))
         except (
             OSError,
             ValueError,
@@ -176,13 +210,13 @@ def scan(directory: Path):
             zstd.ZstdError,
             lz4.block.LZ4BlockError,
         ) as error:
-            warnings.append(f"{path.name} — {error}")
+            warnings.append(f"{relative} — {error}")
             continue
         for mod in candidates:
             existing = mods.get(mod.uid)
             if existing:
                 warnings.append(
-                    f"Duplicate module in {existing.package} and {path.name}. "
+                    f"Duplicate module in {existing.package} and {relative}. "
                     "Showing the highest version."
                 )
                 if existing.version >= mod.version:

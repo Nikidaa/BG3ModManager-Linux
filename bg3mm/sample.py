@@ -9,7 +9,7 @@ from xml.etree import ElementTree as ET
 import lz4.block
 
 from .packages import ENTRY18, Mod
-from .profile import MODS_PATH, Profile, mods_directory
+from .profile import MODS_PATH, Profile
 
 SAMPLE = [
     ("Wayfarer’s Wardrobe", "Willow", 2, 1),
@@ -90,7 +90,7 @@ class DemoSession:
         )
         private.parent.mkdir(parents=True)
         private.write_bytes(profile.original)
-        self.imports[private] = mods_directory(path)
+        self.imports[private] = profile.directory
         self.paths.append(private)
         profile.path = private
         return profile

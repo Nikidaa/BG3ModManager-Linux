@@ -18,8 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .discovery import GAME, PREFIX, discover
-from .profile import mods_directory
+from .discovery import GAME, PREFIX, discover, mods_directory
 from .style import icon
 from .widgets import button, label, row
 
@@ -127,20 +126,22 @@ class Setup(QWidget):
         self.path.returnPressed.connect(self.check)
         layout.addLayout(row(self.path, button("Browse", self.browse, "open")))
         self.rescan = button("Scan again", lambda: self.scan(), "reload", "link")
-        layout.addLayout(row(self.rescan, None))
+        self.choose_folder = button(
+            "Choose game folder",
+            self.browse_folder,
+            "open",
+            "link",
+            "Select the BG3 user data folder, Mods, or Steam installation",
+        )
+        layout.addLayout(row(self.rescan, None, self.choose_folder))
         self.error = paragraph("", "gold")
         self.error.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         layout.addWidget(self.error)
         layout.addStretch()
         self.example_title = label("Typical Steam profile on Linux", "muted")
         self.example = location_field(self.example_title.text())
-        self.example.setPlainText(
-            str(
-                Path("~/.local/share/Steam")
-                / PREFIX
-                / GAME
-                / "PlayerProfiles/Public/modsettings.lsx"
-            )
+        self.example_path = (
+            Path("~/.local/share/Steam") / PREFIX / GAME / "PlayerProfiles/Public/modsettings.lsx"
         )
         layout.addWidget(self.example_title)
         layout.addWidget(self.example)
@@ -178,6 +179,7 @@ class Setup(QWidget):
 
     def start(self, preferred=None, can_cancel=False, error="", demo=None):
         self.demo = demo
+        self.folder = None
         self.reminder.setText(
             "Demo mode uses temporary files. Changes and backups are deleted when you exit."
             if demo
@@ -196,7 +198,10 @@ class Setup(QWidget):
         self.path.setFocus()
 
     def scan(self, preferred=None):
-        paths = self.demo.paths.copy() if self.demo else discover()
+        if self.folder:
+            paths = discover(self.folder)
+        else:
+            paths = self.demo.paths.copy() if self.demo else discover()
         if preferred and preferred not in paths:
             paths.insert(0, preferred)
         self.choices.clear()
@@ -204,8 +209,12 @@ class Setup(QWidget):
             self.choices.addItem(f"{path.parent.name}   ·   {mods_directory(path).parent}", path)
             self.choices.setItemData(self.choices.count() - 1, escape(str(path)), Qt.ToolTipRole)
         self.choices.setVisible(len(paths) > 1)
-        self.example_title.setVisible(not paths)
-        self.example.setVisible(not paths)
+        self.example_title.setVisible(not paths or self.folder is not None)
+        self.example.setVisible(not paths or self.folder is not None)
+        self.example_title.setText(
+            "Selected folder" if self.folder else "Typical Steam profile on Linux"
+        )
+        self.example.setPlainText(str(self.folder or self.example_path))
         self.error.clear()
         self.error.setToolTip("")
         if paths:
@@ -223,12 +232,22 @@ class Setup(QWidget):
                 "No profiles found. Run Baldur’s Gate 3 once, close it and scan again.\n"
                 "You can also browse to PlayerProfiles/Public/modsettings.lsx."
             )
-        if self.demo:
+        if self.demo and paths:
             self.hint.setText(
                 "Demo mode · Choose a sample profile or browse to open a temporary copy. "
                 "Your game files and startup settings stay unchanged."
             )
         self.next.setEnabled(bool(paths))
+
+    def browse_folder(self):
+        chosen = QFileDialog.getExistingDirectory(
+            self,
+            "Select BG3 user data, Mods or the Steam game folder",
+            str(self.folder or Path.home()),
+        )
+        if chosen:
+            self.folder = Path(chosen)
+            self.scan()
 
     def select(self, index):
         self.choices.setCurrentIndex(index)
@@ -258,7 +277,11 @@ class Setup(QWidget):
             return
         try:
             path = Path(self.path.text().strip()).expanduser().absolute()
-        except RuntimeError as error:
+            if path.is_dir():
+                self.folder = path
+                self.scan()
+                return
+        except (RuntimeError, OSError) as error:
             self.show_error(str(error))
             return
         self.check_requested.emit(path)
@@ -270,12 +293,13 @@ class Setup(QWidget):
     def review(self, profile):
         self.candidate = profile
         self.steps.setCurrentIndex(1)
-        directory = mods_directory(profile.path)
-        if self.demo:
-            directory = self.demo.imports.get(profile.path, directory)
+        directory = profile.directory
         count = len(profile.active)
         mods = "1 active mod" if count == 1 else f"{count} active mods"
-        summary = f"{profile.path.parent.name}   ·   {profile.campaign.folder}   ·   {mods}"
+        summary = (
+            f"{profile.path.parent.name}   ·   {profile.campaign.folder}   ·   "
+            f"{profile.installed_count} installed   ·   {mods}"
+        )
         self.summary.setText(
             self.summary.fontMetrics().elidedText(summary, Qt.ElideMiddle, self.summary.width())
         )
@@ -283,10 +307,14 @@ class Setup(QWidget):
         for field, path in ((self.file, profile.path), (self.directory, directory)):
             field.setPlainText(str(path))
             field.setToolTip(escape(str(path)))
-        if not directory.is_dir():
-            self.notice.setText("Mods folder missing. You can add it later and reload the profile.")
+        if directory not in profile.watched:
+            self.notice.setText(
+                "Mods folder unavailable. Download a mod in BG3 or check the folder permissions."
+            )
         elif profile.notes():
             self.notice.setText("Check the scan notes in the editor before saving changes.")
+        elif self.demo and profile.path not in self.demo.imports:
+            self.notice.setText("This sample uses a temporary Mods folder.")
         else:
-            self.notice.setText("Profile ready. No scan issues found.")
+            self.notice.setText("The editor will check this folder for in-game downloads.")
         self.finish.setFocus()
