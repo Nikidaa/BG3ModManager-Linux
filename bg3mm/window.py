@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from .profile import Profile, read_settings
-from .sample import sample_profile
+from .sample import DemoSession
 from .setup import Setup, save_startup_profile, startup_profile
 from .style import STYLE, ModRow, icon
 from .widgets import button, label, row
@@ -113,18 +113,19 @@ class Loader(QThread):
     def __init__(self, path, parent):
         super().__init__(parent)
         self.path = path
+        self.open_profile = parent.demo.open if parent.demo else Profile.open
         self.result = None
         self.error = "Could not load profile."
 
     def run(self):
         try:
-            self.result = Profile.open(self.path)
+            self.result = self.open_profile(self.path)
         except (ValueError, OSError) as exc:
             self.error = str(exc)
 
 
 class Window(QMainWindow):
-    def __init__(self, path=None, demo=False, setup=False):
+    def __init__(self, path=None, demo=False, setup=False, skip_setup=False):
         super().__init__()
         self.setWindowTitle("Baldur’s Gate 3 Mod Manager")
         self.setWindowIcon(icon("die", "#ecc384", 64))
@@ -133,10 +134,11 @@ class Window(QMainWindow):
         self.setMinimumSize(820, 560)
         self.profile = None
         self.loader = None
+        self.demo = None
         self.setup = Setup()
         self.setup.check_requested.connect(lambda path: self.load(path, review=True))
         self.setup.finish.clicked.connect(self.finish_setup)
-        self.setup.sample.clicked.connect(lambda: self.display(sample_profile()))
+        self.setup.sample.clicked.connect(lambda: self.start_demo(skip_setup=True))
         self.setup.cancel.clicked.connect(lambda: self.stack.setCurrentIndex(1))
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
@@ -155,7 +157,7 @@ class Window(QMainWindow):
         ):
             QShortcut(key, self, activated=action)
         if demo:
-            self.display(sample_profile())
+            self.start_demo(skip_setup)
         elif path:
             self.load(path)
         elif setup:
@@ -165,10 +167,19 @@ class Window(QMainWindow):
         else:
             self.start_setup()
 
+    def start_demo(self, skip_setup):
+        self.demo = DemoSession()
+        self.setWindowTitle("Baldur’s Gate 3 Mod Manager · Demo")
+        self.save.setText("Apply to demo")
+        if skip_setup:
+            self.display(self.demo.open(self.demo.paths[0]))
+        else:
+            self.start_setup()
+
     def start_setup(self, error=""):
         current = self.profile.path if self.profile else None
-        preferred = None if error else current or startup_profile()
-        self.setup.start(preferred, self.profile is not None, error)
+        preferred = current if self.demo else current or startup_profile()
+        self.setup.start(None if error else preferred, self.profile is not None, error, self.demo)
         self.stack.setCurrentWidget(self.setup)
 
     def finish_setup(self):
@@ -184,7 +195,7 @@ class Window(QMainWindow):
             return
         if not self.can_leave():
             return
-        if not save_startup_profile(candidate.path):
+        if not self.demo and not save_startup_profile(candidate.path):
             self.alert(
                 "Setup",
                 "Could not save your startup preference. The profile will open for this session.",
@@ -297,9 +308,11 @@ class Window(QMainWindow):
         self.setup.candidate = None
         self.profile = profile
         self.stack.setCurrentIndex(1)
-        name = profile.path.parent.name if profile.path else "Sample · temporary"
+        name = profile.path.parent.name
+        if self.demo:
+            name = f"Demo · {name}"
         self.name.setText(self.name.fontMetrics().elidedText(name, Qt.ElideMiddle, 140))
-        self.name.setToolTip(str(profile.path or "In-memory sample"))
+        self.name.setToolTip(str(profile.path))
         self.campaign.setText(f"Campaign  ·  {profile.campaign.folder[:26]}")
         self.search.blockSignals(True)
         self.search.clear()
@@ -321,8 +334,9 @@ class Window(QMainWindow):
         self.notes = p.notes()
         self.issues.setVisible(bool(self.notes))
         self.issues.setText(f"Scan notes ({len(self.notes)})")
-        if not p.path:
-            self.status.setText("Demo mode  ·  Choose Setup to open your game profile.")
+        if self.demo:
+            state = "Unsaved changes" if p.dirty else "Demo mode"
+            self.status.setText(f"{state}  ·  Demo files are deleted on exit.")
         elif p.dirty:
             self.status.setText("Unsaved changes  ·  Applying creates a backup.")
         else:
@@ -394,18 +408,20 @@ class Window(QMainWindow):
 
     def reload(self):
         if self.stack.currentIndex() == 1 and self.can_leave():
-            if self.profile.path:
-                self.load(self.profile.path)
-            else:
-                self.display(sample_profile())
+            self.load(self.profile.path)
 
     def apply_changes(self):
         if self.stack.currentIndex() != 1 or not self.save.isEnabled():
             return
         warning = f"Check the {len(self.notes)} scan note(s) before saving.\n" if self.notes else ""
+        prompt = (
+            "Back up and replace the temporary demo file?"
+            if self.demo
+            else "Close BG3 first. Back up and replace this file?"
+        )
         if not self.alert(
             "Apply load order",
-            f"{warning}Close BG3 first. Back up and replace this file?\n\n{self.profile.path}",
+            f"{warning}{prompt}\n\n{self.profile.path}",
             True,
         ):
             return
@@ -415,11 +431,17 @@ class Window(QMainWindow):
             self.alert("Save failed", str(exc))
             return
         self.refresh()
-        self.status.setText("Applied  ·  Backup saved beside modsettings.lsx")
+        self.status.setText(
+            "Demo saved  ·  Backup and changes last until exit."
+            if self.demo
+            else "Applied  ·  Backup saved beside modsettings.lsx"
+        )
         self.status.setToolTip(str(backup))
 
     def closeEvent(self, event):
         if self.stack.currentWidget() == self.loading or not self.can_leave():
             event.ignore()
         else:
+            if self.demo:
+                self.demo.close()
             event.accept()

@@ -71,6 +71,7 @@ class Setup(QWidget):
     def __init__(self):
         super().__init__()
         self.candidate = None
+        self.demo = None
         layout = QHBoxLayout(self)
         layout.setContentsMargins(20, 20, 20, 20)
         card = QFrame()
@@ -168,18 +169,21 @@ class Setup(QWidget):
         self.notice = paragraph("", "gold")
         layout.addWidget(self.notice)
         layout.addStretch()
-        layout.addWidget(
-            paragraph(
-                "The manager will open this profile on startup. Setup leaves your game files unchanged."
-            )
-        )
+        self.reminder = paragraph("")
+        layout.addWidget(self.reminder)
         self.back = button("Back", self.choose, "left")
         self.finish = button("Finish setup", style="primary")
         layout.addLayout(row(self.back, None, self.finish))
         return page
 
-    def start(self, preferred=None, can_cancel=False, error=""):
-        self.sample.setVisible(not can_cancel)
+    def start(self, preferred=None, can_cancel=False, error="", demo=None):
+        self.demo = demo
+        self.reminder.setText(
+            "Demo mode uses temporary files. Changes and backups are deleted when you exit."
+            if demo
+            else "The manager will open this profile on startup. Setup leaves your game files unchanged."
+        )
+        self.sample.setVisible(not can_cancel and not demo)
         self.cancel.setVisible(can_cancel)
         self.choose()
         self.scan(preferred)
@@ -192,7 +196,7 @@ class Setup(QWidget):
         self.path.setFocus()
 
     def scan(self, preferred=None):
-        paths = discover()
+        paths = self.demo.paths.copy() if self.demo else discover()
         if preferred and preferred not in paths:
             paths.insert(0, preferred)
         self.choices.clear()
@@ -218,6 +222,11 @@ class Setup(QWidget):
             self.hint.setText(
                 "No profiles found. Run Baldur’s Gate 3 once, close it and scan again.\n"
                 "You can also browse to PlayerProfiles/Public/modsettings.lsx."
+            )
+        if self.demo:
+            self.hint.setText(
+                "Demo mode · Choose a sample profile or browse to open a temporary copy. "
+                "Your game files and startup settings stay unchanged."
             )
         self.next.setEnabled(bool(paths))
 
@@ -262,6 +271,8 @@ class Setup(QWidget):
         self.candidate = profile
         self.steps.setCurrentIndex(1)
         directory = mods_directory(profile.path)
+        if self.demo:
+            directory = self.demo.imports.get(profile.path, directory)
         count = len(profile.active)
         mods = "1 active mod" if count == 1 else f"{count} active mods"
         summary = f"{profile.path.parent.name}   ·   {profile.campaign.folder}   ·   {mods}"

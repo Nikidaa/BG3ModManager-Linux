@@ -119,7 +119,7 @@ def test_changed_during_review(qtbot, settings):
 def test_sample_skips_setup_for_one_session(qtbot):
     w = launch(qtbot)
     w.setup.sample.click()
-    assert w.profile.path is None
+    assert w.profile.path.is_relative_to(w.demo.root)
     assert w.stack.currentIndex() == 1
     w.close()
     assert launch(qtbot).stack.currentIndex() == 0
@@ -130,7 +130,7 @@ def test_overrides_and_cancel_keep_original_preference(qtbot, settings, tmp_path
     original.parent.mkdir(parents=True)
     original.write_bytes(SETTINGS)
     assert setup.save_startup_profile(original)
-    assert launch(qtbot, demo=True).profile.path is None
+    assert launch(qtbot, demo=True).setup.isVisible()
     assert launch(qtbot, setup=True).setup.path.text() == str(original)
     w = launch(qtbot, path=settings)
     assert w.profile.path == settings
@@ -187,10 +187,10 @@ def test_unreadable_saved_profile_can_be_replaced(qtbot, settings, monkeypatch):
     assert setup.startup_profile() == settings
 
 
-def test_demo_can_open_setup_without_restarting(qtbot):
-    w = launch(qtbot, demo=True)
-    assert w.profile.path is None
-    assert "Setup" in w.status.text()
+def test_fast_demo_can_open_setup_without_restarting(qtbot):
+    w = launch(qtbot, demo=True, skip_setup=True)
+    assert w.profile.path.is_relative_to(w.demo.root)
+    assert "Demo" in w.status.text()
     button = next(b for b in w.findChildren(QPushButton) if b.text() == "Setup")
     qtbot.mouseClick(button, Qt.LeftButton)
     assert w.setup.isVisible()

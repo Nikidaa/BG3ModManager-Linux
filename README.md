@@ -25,12 +25,27 @@ uv run --locked bg3mm
 The first launch opens profile setup. To open it again at any time, run
 `uv run --locked bg3mm --setup` or click **Setup** in the editor.
 
-**Optional demo.** `uv run --locked bg3mm --demo` skips setup, even on the first
-run. It opens fictional mods in memory with **Apply to game** disabled. Click
-**Setup** to choose a real profile without restarting the app.
-
 If you prefer pip, activate a Python 3.12–3.14 virtual environment, run
 `python -m pip install .`, then launch with `bg3mm`.
+
+## Try the demo
+
+| Start with | Command |
+| --- | --- |
+| The full two-step setup wizard | `uv run --locked bg3mm --demo` |
+| The editor with the Public sample profile | `uv run --locked bg3mm --demo --skip-setup` |
+| The same editor shortcut | `uv run --locked bg3mm --demo-fast` |
+
+The demo starts fresh every time, even if you have already configured a game
+profile. Choose **Public** or **Alternate** in the wizard. Both include
+sample packages, so you can test the editor without installing BG3.
+**Setup** in the editor reopens the demo wizard.
+
+Try changing the load order, choosing **Apply to demo**, and pressing **F5**
+to reload. The demo creates temporary settings and backups. If you browse to
+a real profile, it edits a temporary copy and reads packages from the original
+Mods folder. Closing the demo removes its files and leaves your game and
+startup preference unchanged. Launch without demo flags to edit a real profile.
 
 ## First launch and profile setup
 

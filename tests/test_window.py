@@ -5,7 +5,7 @@ from bg3mm.window import Window
 
 
 def test_sample_filter_toggle_move_and_reset(qtbot, monkeypatch):
-    w = Window(demo=True)
+    w = Window(demo=True, skip_setup=True)
     qtbot.addWidget(w)
     w.show()
     monkeypatch.setattr(w, "alert", lambda *args: True)
@@ -20,7 +20,7 @@ def test_sample_filter_toggle_move_and_reset(qtbot, monkeypatch):
     w.search.clear()
     qtbot.mouseClick(w.active.up, Qt.LeftButton)
     assert w.profile.active[-2] == uid
-    assert not w.save.isEnabled()
+    assert w.save.isEnabled()
     qtbot.mouseClick(w.reset, Qt.LeftButton)
     assert w.profile.active == original
     assert not w.profile.dirty
@@ -28,7 +28,7 @@ def test_sample_filter_toggle_move_and_reset(qtbot, monkeypatch):
 
 
 def test_drag_model_keeps_order(qtbot, monkeypatch):
-    w = Window(demo=True)
+    w = Window(demo=True, skip_setup=True)
     qtbot.addWidget(w)
     monkeypatch.setattr(w, "alert", lambda *args: True)
     original = list(w.profile.active)

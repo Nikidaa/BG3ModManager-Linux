@@ -102,11 +102,11 @@ class Profile:
         self.saved_order = self.active.copy()
 
     @classmethod
-    def open(cls, path: Path):
+    def open(cls, path: Path, *, directory=None):
         if path.name.casefold() != "modsettings.lsx":
             raise ValueError("Select the profile’s modsettings.lsx file.")
         data = read_settings(path)
-        mods, warnings = scan(mods_directory(path))
+        mods, warnings = scan(directory or mods_directory(path))
         return cls(path, data, mods, warnings)
 
     @property
