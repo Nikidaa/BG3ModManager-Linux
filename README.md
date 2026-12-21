@@ -1,74 +1,124 @@
-LaughingLeader's Baldur's Gate 3 Mod Manager
-=======
+# BG3 Mod Manager for Linux
 
-A mod manager for [Baldur's Gate 3](https://store.steampowered.com/app/1086940/Baldurs_Gate_3/).
+A native Linux desktop app for managing the load order of Baldur’s Gate 3 mods.
+Activate and reorder installed mods, check for missing dependencies, and save
+the result to your game profile. The app uses Python and Qt 6 through PySide6.
+It runs without .NET or Wine, including when you play BG3 through Proton.
 
-**This is the only official source for the BG3 Mod Manager.** There is no "official website" beyond this repository.
+**Version 0.1.0 is an early preview.** Tests cover generated packages and
+temporary profiles. In-game verification is still pending. Try the sample
+profile first and keep a copy of your settings before editing a real profile.
 
-# Setup
+![Sample profile with five active mods in load order and four inactive mods](Screenshots/LinuxSample.png)
 
-1. Run the game once if you haven't already, so a profile and the mods folders get created.
-2. Make sure you have [.NET 8.0](https://dotnet.microsoft.com/en-us/download/dotnet/thank-you/runtime-desktop-8.0.15-windows-x64-installer) and [the latest C++ redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) installed.
-3. [Grab the latest release.](https://github.com/LaughingLeader/BG3ModManager/releases/latest/download/BG3ModManager_Latest.zip)
-4. The BG3 Mod Manager is portable, so extract it to a non-protected folder (don't extract it to your Program Files).
-5. Upon running `BG3ModManager.exe`, pathways to the game data and exe should be automatically detected.  
-*If this fails, manually set the pathways in Settings -> Preferences, click 'Save', then click the 'Refresh' button so the campaign mod data is loaded.*  
-![Preferences Window](/Screenshots/PreferencesWindow_GameDataPath.png?raw=true "Making sure the Game Data Path is set.")
-6. Organize your active mods for the profile `Public`, then click the first export button (Export Load Order to Game), or click File -> Export Order to Game, to export your active load order to the game. This updates the `modsettings.lsx` file that the game reads.
- [![Exporting Load Orders](https://i.imgur.com/m9IBQrj.png)](https://i.imgur.com/m9IBQrj.png)
+## Try the sample
 
-# Important Tips  
-* Make sure you don't have any subfolders in your mods folder (`%LOCALAPPDATA%\Larian Studios\Baldur's Gate 3\Mods`). This causes the game to reset your `modsettings.lsx`!
-* Ensure the `Game Data Path` is set in Settings -> Preferences to the game's data folder, where all the various .pak files are (Gustav.pak etc).
-* Make sure you have a campaign selected (i.e. "Main"). The game must have a campaign exported to the `modsettings.lsx`, or it will fail to load the main menu scene / have other issues.
-* If your `modsettings.lsx` still resets when loading into the game, this means that one or more of your mods are encountering an error, and the game is clearing the load order.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) on a Linux
+desktop. [Download the source ZIP](https://github.com/Nikidaa/BG3ModManager-Linux/archive/refs/heads/master.zip)
+and extract it, or clone this repository. Open a terminal in the folder
+containing `pyproject.toml` and run the following commands.
 
-# Current Features:
+```sh
+uv sync --locked
+uv run --locked bg3mm --demo
+```
 
-* Reorganize mod load orders with a quick drag-and-drop interface. Allows reordering multiple mods at once.
-  * View details about each mod, including the description and dependencies.
-* Save your mod load orders to external json files for sharing or backing things up.
-* Export your active mod order to various text formats (i.e. a spreadsheet). These formats will include extra data, such as the mod's steam workshop url, if any.
-* Filter mods by name and properties (author, mode, etc.).
-* Export load order mods to zip files (including editor mods), for easier sharing of a playthrough's mods between friends.
-* Import load orders from save files.
-* Shortcut buttons to all the various game-related folders (mods folder, workshop folder, game directory, etc).
-* Dark and light theme support.
+The sample uses fictional mods and keeps edits in memory. Try moving a mod
+from **Inactive mods** to **Load order**, then drag it into position.
+**Apply to game** is disabled while the sample is open.
 
-## Features for Mod Authors
+If you prefer pip, activate a Python 3.12–3.14 virtual environment, run
+`python -m pip install .`, then launch with `bg3mm --demo`.
 
-* Extract selected mods with a few clicks. Useful for mod authors, or those wanting to study mod files for learning.
-* Copy a mod's UUID or FolderName in the right click menu. Useful for if you're setting up Ext.IsModLoaded checks with the script extender, for mod support.
-* You can specify custom tags in your project's meta.lsx (the "Tags" property"). Seperate tags with a semi-colon, and the mod manager will display them.
-* A "Version Generator" tool is available under the Tools menu, for generating the correct number for major/minor/revision/build numbers.
+## Open your game profile
 
-[![Custom Tags](https://i.imgur.com/bxkVqssl.jpg)](https://i.imgur.com/bxkVqss.png)
+Run BG3 once to create the profile, then close the game. Place each mod’s
+`.pak` file directly in the `Mods` folder. If a download is a ZIP, extract
+the `.pak` from it and leave the package itself intact.
 
-# Notes
+```sh
+uv run --locked bg3mm
+```
 
-* Mod projects in the Data folder are highlighted in green. They can be used in the load order like regular mods, and even exported to zip files.
-* New profiles must be made in-game. You should also run the game at least once, so all of the game's user folders are created.
-* Highlight over mods to see their description and list of dependencies. Red dependencies are missing dependencies.
+The app searches common Steam, Flatpak and Snap locations, including secondary
+libraries listed in Steam’s `libraryfolders.vdf`. If it finds one profile, it
+opens automatically. For a custom location, choose **Browse for profile** or
+press **Ctrl+O** and select `modsettings.lsx`.
 
-# Links
+For Steam Proton, look under the Steam library that contains BG3.
 
-* [Latest Release](https://github.com/LaughingLeader/BG3ModManager/releases/latest)
-* [Changelog](https://github.com/LaughingLeader/BG3ModManager/wiki/Changelog)
-* [Leader's Lair Discord](https://discord.gg/j5gp6MD)
+```text
+steamapps/compatdata/1086940/pfx/drive_c/users/steamuser/AppData/Local/
+└── Larian Studios/
+    └── Baldur's Gate 3/
+        ├── Mods/
+        │   └── Example.pak
+        └── PlayerProfiles/
+            └── Public/
+                └── modsettings.lsx
+```
 
-# Support
+You can also open a specific profile directly.
 
-If you're feeling generous, an easy way to show support is by tipping me a coffee:
+```sh
+uv run --locked bg3mm --profile "/path/to/PlayerProfiles/Public/modsettings.lsx"
+```
 
-[![Tip Me a Coffee](https://i.imgur.com/NkmwXff.png)](https://ko-fi.com/LaughingLeader)
+## Edit and save a load order
 
-All coffee goes toward fueling future and current development efforts. Thanks!
+| Action | How |
+| --- | --- |
+| Activate or deactivate a mod | Double-click it or select it and press **Enter**. |
+| Change load order | Drag an active mod or use **Ctrl+Up** and **Ctrl+Down**. The campaign stays first. |
+| Search both lists | Press **Ctrl+F**. Clear the search to reorder mods again. |
+| Rescan packages and settings | Choose **Reload** or press **F5**. |
+| Undo all unsaved edits | Choose **Discard**. |
+| Save to the current profile | Choose **Apply to game** or press **Ctrl+S** and confirm the file path. |
 
-# Building From Source  
-## External Libraries  
-* [lslib](https://github.com/Norbyte/lslib)
+Review **Scan notes** before saving. The app flags unreadable packages,
+duplicate modules, version differences, and missing, inactive or misordered
+dependencies. It keeps existing profile entries when a package cannot be found.
+Dependency checks rely on mod authors’ metadata and cannot detect every conflict.
 
-# Credits
+### Backups and recovery
 
-* Thanks to [Norbyte](https://github.com/Norbyte) for creating [LSLib](https://github.com/Norbyte/lslib), which allows various features of the manager (getting data from paks, reading lsb files, just to name a few).
-* [Baldur's Gate 3](https://store.steampowered.com/app/1086940/Baldurs_Gate_3/), a wonderful game from [Larian Studios](http://larian.com/)
+Every save creates a timestamped `modsettings.lsx.*.bak` beside the original
+before replacing it. If another program changed the file since you opened it,
+the app stops the save. Reload the profile and reapply your edits.
+
+To restore an earlier load order, close BG3 and the manager, then copy the
+desired backup over `modsettings.lsx`. Reopen the manager to check the order.
+
+## Compatibility
+
+- **Profiles** must use the current `Mods` list with Gustav, GustavDev or
+  GustavX first. Custom campaigns and legacy profiles with a separate
+  `ModOrder` are unsupported.
+- **Packages** must use non-solid LSPK v15, v16 or v18 with
+  `Mods/<folder>/meta.lsx` in the first part. The reader supports uncompressed,
+  zlib, LZ4 and Zstandard metadata. The limits are 64 MiB per index and
+  2 MiB per metadata file.
+- **Overrides** without module metadata may load automatically in BG3.
+  The editor changes the profile’s load order only. It leaves installed
+  packages in place and does not download or update mods.
+
+## Development
+
+The Linux application lives in [bg3mm](bg3mm/). The profile editor, package
+reader and discovery code run independently of Qt. The tests use temporary
+files and can run without a display or game installation.
+
+```sh
+uv run --locked pytest -q
+uv run --locked ruff check bg3mm tests
+uv run --locked ruff format --check bg3mm tests
+```
+
+## Credits and license
+
+This fork builds on [LaughingLeader’s BG3 Mod Manager](https://github.com/LaughingLeader/BG3ModManager).
+The original Windows source remains in [src](src/). The package reader follows
+the formats documented in [Norbyte’s LSLib](https://github.com/Norbyte/lslib).
+Baldur’s Gate 3 is developed by [Larian Studios](https://larian.com/).
+
+See the [MIT license](LICENSE).

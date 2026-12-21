@@ -337,3 +337,12 @@ ASALocalRun/
 .mfractor/
 *.zip
 *.psd
+
+# Native Linux client
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+/build/
