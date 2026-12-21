@@ -187,22 +187,33 @@ def test_dirty_profile_cannot_overwrite_game_changes(qtbot, steam_game, monkeypa
     qtbot.waitUntil(lambda: w.profile.active == [FIRST, SECOND])
 
 
-def test_demo_can_scan_real_folder_without_editing_it(qtbot, steam_game, package, monkeypatch):
+@pytest.mark.parametrize("manual", [False, True])
+def test_demo_can_scan_real_folder_without_editing_it(
+    qtbot, steam_game, package, monkeypatch, manual
+):
     _, path, folder = steam_game
+    (folder / "inactive.pak").write_bytes(package())
     w = Window(demo=True)
     qtbot.addWidget(w)
     w.monitor.timer.setInterval(60)
     w.show()
-    w.setup.path.setText(str(folder))
-    w.setup.next.click()
+    if manual:
+        w.setup.path.setText(str(folder))
+        w.setup.next.click()
     assert w.setup.path.text() == str(path)
+    assert w.setup.choices.currentText().startswith("Game")
     w.setup.next.click()
     qtbot.waitUntil(lambda: w.setup.candidate is not None)
+    assert w.setup.file.toPlainText() == str(path)
+    assert w.setup.directory.toPlainText() == str(folder)
+    assert "2 installed" in w.setup.summary.text()
     w.setup.finish.click()
     assert w.profile.path != path
+    assert w.profile.active == [FIRST]
+    assert w.profile.inactive == [SECOND]
     assert w.profile.directory == folder
-    (folder / "new.pak").write_bytes(package())
-    qtbot.waitUntil(lambda: w.profile.inactive == [SECOND])
+    (folder / "inactive.pak").write_bytes(package(mod_version=2 << 55))
+    qtbot.waitUntil(lambda: w.profile.mods[SECOND].version == 2 << 55)
     monkeypatch.setattr(w, "alert", lambda *args: True)
     w.inactive.action.click()
     w.save.click()

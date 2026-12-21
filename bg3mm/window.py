@@ -354,7 +354,10 @@ class Window(QMainWindow):
         self.stack.setCurrentIndex(1)
         name = profile.path.parent.name
         if self.demo:
-            name = f"Demo · {name}"
+            if profile.path in self.demo.paths:
+                name = f"Sample · {name}"
+            else:
+                name = f"Demo · {self.demo.imports[profile.path].parent.name}"
         self.name.setText(self.name.fontMetrics().elidedText(name, Qt.ElideMiddle, 140))
         self.name.setToolTip(str(profile.path))
         self.campaign.setText(f"Campaign  ·  {profile.campaign.folder[:26]}")
@@ -386,6 +389,8 @@ class Window(QMainWindow):
             self.monitor.schedule()
         if self.pending_changes and p.dirty:
             self.status.setText("Game files changed. Your edits are unsaved. Press F5 to reload.")
+        elif self.demo and p.path in self.demo.paths and not p.dirty:
+            self.status.setText("Demo samples only. Open Setup to find installed mods.")
         elif self.demo:
             state = "Unsaved changes" if p.dirty else "Demo mode"
             self.status.setText(f"{state}  ·  Demo files are deleted on exit.")

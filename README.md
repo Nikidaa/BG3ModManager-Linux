@@ -38,16 +38,22 @@ If you prefer pip, activate a Python 3.12–3.14 virtual environment, run
 | The editor with the Public sample profile | `uv run --locked bg3mm --demo --skip-setup` |
 | The same editor shortcut | `uv run --locked bg3mm --demo-fast` |
 
-The demo starts fresh every time, even if you have already configured a game
-profile. Choose **Public** or **Alternate** in the wizard. Both include
-sample packages, so you can test the editor without installing BG3.
-**Setup** in the editor reopens the demo wizard.
+To preview **your installed mods**, run `uv run --locked bg3mm --demo`.
+Select **Game · Public** or another game profile, choose **Continue**,
+check the Mods folder and installed count, then choose **Preview mods**.
+The wizard selects your saved profile if available and also searches for
+other installations. If only **Sample** profiles appear, use **Choose game
+folder** to locate BG3 or **Browse** to select `modsettings.lsx`.
 
-Try changing the load order, choosing **Apply to demo**, and pressing **F5**
-to reload. The demo creates temporary settings and backups. If you browse to
-a real profile, it edits a temporary copy and reads packages from the original
-Mods folder. Closing the demo removes its files and leaves your game and
-startup preference unchanged. Launch without demo flags to edit a real profile.
+**Sample · Public** and **Sample · Alternate** contain fictional mods.
+Both fast shortcuts go straight to the Public sample. Click **Setup** in
+the editor to switch to a game profile.
+
+The demo reads installed packages from the game’s Mods folder and edits
+a temporary copy of the profile. Try **Apply to demo** and press **F5**
+to reload that copy. Closing the demo removes its settings and backups.
+Your game files and startup preference stay unchanged. Launch without
+demo flags to save a load order to the game.
 
 ## First launch and profile setup
 

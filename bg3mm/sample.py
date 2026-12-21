@@ -8,6 +8,7 @@ from xml.etree import ElementTree as ET
 
 import lz4.block
 
+from .discovery import mods_directory
 from .packages import ENTRY18, Mod
 from .profile import MODS_PATH, Profile
 
@@ -77,9 +78,11 @@ class DemoSession:
 
     def open(self, path):
         if path in self.paths:
-            return Profile.open(path, directory=self.imports.get(path))
-        # Browsing to an external file is a read-only import. Keep scanning the
-        # original Mods directory, but give the editor only a private copy.
+            return Profile.open(path)
+        if path in self.imports:
+            return Profile.open(path, directory=mods_directory(self.imports[path]))
+        # Detected and manually chosen profiles are always read-only imports.
+        # Only private paths may be edited, including on reload.
         profile = Profile.open(path)
         private = (
             self.root
@@ -90,8 +93,7 @@ class DemoSession:
         )
         private.parent.mkdir(parents=True)
         private.write_bytes(profile.original)
-        self.imports[private] = profile.directory
-        self.paths.append(private)
+        self.imports[private] = path
         profile.path = private
         return profile
 

@@ -12,7 +12,7 @@ from bg3mm.window import Window
 def isolated_config(monkeypatch, tmp_path):
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     assert Path(setup.preferences().fileName()).is_relative_to(tmp_path)
-    monkeypatch.setattr(setup, "discover", lambda: pytest.fail("Demo should use sample profiles"))
+    monkeypatch.setattr(setup, "discover", list)
 
 
 def launch(qtbot, *flags):
@@ -24,7 +24,8 @@ def launch(qtbot, *flags):
 
 
 @pytest.mark.parametrize("flags", [("--demo-fast",), ("--demo", "--skip-setup")])
-def test_fast_shortcuts(qtbot, flags):
+def test_fast_shortcuts(qtbot, flags, monkeypatch):
+    monkeypatch.setattr(setup, "discover", lambda: pytest.fail("Fast demo should skip discovery"))
     w = launch(qtbot, *flags)
     assert w.stack.currentIndex() == 1
     assert len(w.profile.active) == 5
@@ -56,8 +57,11 @@ def test_demo_wizard_save_reload_and_cleanup(qtbot, settings, monkeypatch):
     assert wizard.isVisible()
     assert wizard.steps.currentIndex() == 0
     assert not wizard.sample.isVisible()
-    assert wizard.choices.count() == 2
-    wizard.select(1)
+    assert wizard.choices.count() == 3
+    assert wizard.choices.currentData() == settings
+    assert wizard.choices.currentText().startswith("Game")
+    wizard.select(2)
+    assert wizard.choices.currentText().startswith("Sample")
     wizard.next.click()
     qtbot.waitUntil(lambda: wizard.candidate is not None)
     assert "Alternate" in wizard.summary.text()
@@ -103,4 +107,30 @@ def test_browsing_external_profile_always_edits_a_copy(qtbot, settings, monkeypa
     assert w.profile.mods[w.profile.active[1]].package == "bard.PAK"
     assert settings.read_bytes() == before
     assert list(settings.parent.iterdir()) == [settings]
+    assert setup.startup_profile() is None
+
+
+def test_demo_explains_sample_fallback_and_rescans(qtbot, monkeypatch, settings):
+    w = launch(qtbot, "--demo")
+    assert w.setup.choices.count() == 2
+    assert "No game profile detected" in w.setup.hint.text()
+    assert w.setup.choices.currentText().startswith("Sample")
+    monkeypatch.setattr(setup, "discover", lambda: [settings])
+    w.setup.rescan.click()
+    assert w.setup.choices.currentData() == settings
+    assert w.setup.choices.currentText().startswith("Game")
+    assert "installed mods" in w.setup.hint.text()
+
+
+def test_fast_demo_setup_can_switch_to_installed_mods(qtbot, settings, monkeypatch):
+    monkeypatch.setattr(setup, "discover", lambda: [settings])
+    w = launch(qtbot, "--demo-fast")
+    assert "Sample" in w.name.text()
+    w.start_setup()
+    assert w.setup.choices.currentData() == settings
+    w.setup.next.click()
+    qtbot.waitUntil(lambda: w.setup.candidate is not None)
+    w.setup.finish.click()
+    assert w.profile.installed_count == 1
+    assert w.profile.path != settings
     assert setup.startup_profile() is None

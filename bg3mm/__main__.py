@@ -11,12 +11,14 @@ def parse_args(argv=None):
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--profile", type=Path, help="path to modsettings.lsx")
     source.add_argument(
-        "--demo", action="store_true", help="run setup with temporary demo profiles"
+        "--demo",
+        action="store_true",
+        help="preview installed mods or samples using temporary profiles",
     )
     source.add_argument("--demo-fast", action="store_true", help="alias for --demo --skip-setup")
     source.add_argument("--setup", action="store_true", help="open the profile setup wizard")
     parser.add_argument(
-        "--skip-setup", action="store_true", help="with --demo, go straight to the editor"
+        "--skip-setup", action="store_true", help="with --demo, open the Public sample immediately"
     )
     args = parser.parse_args(argv)
     if args.demo_fast:

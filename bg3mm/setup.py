@@ -1,5 +1,6 @@
 """First-run profile selection and per-user startup preferences."""
 
+import os
 from html import escape
 from pathlib import Path
 
@@ -185,6 +186,7 @@ class Setup(QWidget):
             if demo
             else "The manager will open this profile on startup. Setup leaves your game files unchanged."
         )
+        self.finish.setText("Preview mods" if demo else "Finish setup")
         self.sample.setVisible(not can_cancel and not demo)
         self.cancel.setVisible(can_cancel)
         self.choose()
@@ -197,16 +199,33 @@ class Setup(QWidget):
         self.steps.setCurrentIndex(0)
         self.path.setFocus()
 
+    def demo_choices(self, paths, preferred):
+        # A manually configured game can live outside the usual Steam libraries.
+        saved = startup_profile()
+        if saved and saved not in paths and os.path.isfile(saved) and not os.path.islink(saved):
+            paths.insert(0, saved)
+        # Reopening setup from the fast demo should offer the real game first.
+        if paths and (not preferred or preferred in self.demo.paths):
+            preferred = saved if saved in paths else paths[0]
+        return paths + self.demo.paths, preferred
+
+    def profile_title(self, path):
+        if self.demo and path in self.demo.paths:
+            return f"Sample   ·   {path.parent.name}"
+        if self.demo and path in self.demo.imports:
+            return f"Temporary copy   ·   {self.demo.imports[path].parent.name}"
+        title = f"{path.parent.name}   ·   {mods_directory(path).parent}"
+        return f"Game   ·   {title}" if self.demo else title
+
     def scan(self, preferred=None):
-        if self.folder:
-            paths = discover(self.folder)
-        else:
-            paths = self.demo.paths.copy() if self.demo else discover()
+        paths = discover(self.folder) if self.folder else discover()
+        if self.demo and not self.folder:
+            paths, preferred = self.demo_choices(paths, preferred)
         if preferred and preferred not in paths:
             paths.insert(0, preferred)
         self.choices.clear()
         for path in paths:
-            self.choices.addItem(f"{path.parent.name}   ·   {mods_directory(path).parent}", path)
+            self.choices.addItem(self.profile_title(path), path)
             self.choices.setItemData(self.choices.count() - 1, escape(str(path)), Qt.ToolTipRole)
         self.choices.setVisible(len(paths) > 1)
         self.example_title.setVisible(not paths or self.folder is not None)
@@ -234,8 +253,11 @@ class Setup(QWidget):
             )
         if self.demo and paths:
             self.hint.setText(
-                "Demo mode · Choose a sample profile or browse to open a temporary copy. "
-                "Your game files and startup settings stay unchanged."
+                "Preview installed mods from a game profile or choose a sample. "
+                "Demo edits stay in a temporary copy."
+                if any(path not in self.demo.paths for path in paths)
+                else "No game profile detected. Choose your game folder to find installed mods "
+                "or continue with a sample."
             )
         self.next.setEnabled(bool(paths))
 
@@ -294,17 +316,18 @@ class Setup(QWidget):
         self.candidate = profile
         self.steps.setCurrentIndex(1)
         directory = profile.directory
+        source = self.demo.imports.get(profile.path, profile.path) if self.demo else profile.path
         count = len(profile.active)
         mods = "1 active mod" if count == 1 else f"{count} active mods"
         summary = (
-            f"{profile.path.parent.name}   ·   {profile.campaign.folder}   ·   "
+            f"{source.parent.name}   ·   {profile.campaign.folder}   ·   "
             f"{profile.installed_count} installed   ·   {mods}"
         )
         self.summary.setText(
             self.summary.fontMetrics().elidedText(summary, Qt.ElideMiddle, self.summary.width())
         )
         self.summary.setToolTip(escape(summary))
-        for field, path in ((self.file, profile.path), (self.directory, directory)):
+        for field, path in ((self.file, source), (self.directory, directory)):
             field.setPlainText(str(path))
             field.setToolTip(escape(str(path)))
         if directory not in profile.watched:
@@ -313,8 +336,10 @@ class Setup(QWidget):
             )
         elif profile.notes():
             self.notice.setText("Check the scan notes in the editor before saving changes.")
-        elif self.demo and profile.path not in self.demo.imports:
-            self.notice.setText("This sample uses a temporary Mods folder.")
+        elif self.demo and profile.path in self.demo.paths:
+            self.notice.setText("Sample mods only. Go back to select your game profile.")
+        elif self.demo:
+            self.notice.setText("You can preview your installed mods without changing the game.")
         else:
             self.notice.setText("The editor will check this folder for in-game downloads.")
         self.finish.setFocus()
