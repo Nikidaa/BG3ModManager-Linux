@@ -1,3 +1,74 @@
+# BG3 Mod Manager for Linux
+
+This fork is starting a native Linux rewrite in Python and Qt 6. The first
+version edits load orders for current Baldur’s Gate 3 main campaign profiles.
+It runs independently of the Windows project and requires no .NET runtime.
+
+## Run the Linux app
+
+On a Linux desktop, install [uv](https://docs.astral.sh/uv/getting-started/installation/),
+then run these commands from the repository root. The first command installs
+the locked dependencies into a local virtual environment.
+
+```sh
+uv sync --locked
+uv run --locked bg3mm --demo
+```
+
+The sample uses fictional mods in memory. Close it and run `uv run --locked bg3mm`
+to open a game profile. You can also use
+`uv run --locked bg3mm --profile "/path/to/PlayerProfiles/Public/modsettings.lsx"`.
+With Python 3.12–3.14 in an activated virtual environment, `python -m pip install .`
+and `bg3mm` also work.
+
+## Edit a load order
+
+1. Run BG3 once, then close it. The app searches common Steam, Flatpak and Snap
+   locations, including libraries listed in Steam’s `libraryfolders.vdf`.
+   For a custom prefix, choose **Browse for profile**. A typical Proton path
+   starts at `steamapps/compatdata/1086940/pfx/drive_c/users/steamuser/AppData/Local/Larian Studios/Baldur's Gate 3/`.
+2. Put unpacked `.pak` files directly in the `Mods` folder next to `PlayerProfiles`.
+   Use **Reload** (F5) to rescan. The app reads metadata without unpacking the
+   archive to disk.
+3. Double-click a mod or press Enter to activate or deactivate it. Drag active
+   rows or use Ctrl+Up and Ctrl+Down to reorder. Ctrl+F filters both lists.
+   Clear the filter to resume reordering. The campaign always stays first.
+4. Review **Scan notes** for unreadable packages, duplicates, version differences
+   and dependency issues. Mods already listed in the profile remain in the
+   order even if the package scan cannot find them.
+5. Choose **Apply to game** (Ctrl+S) and confirm the target. Each save writes
+   a timestamped `modsettings.lsx.*.bak` alongside the original before replacing
+   it. If BG3 has changed the file, reload before editing again. To roll back,
+   close BG3 and copy the desired backup over `modsettings.lsx`.
+
+### Scope of this first version
+
+- Supports current `Mods` lists with Gustav, GustavDev or GustavX first.
+  Older profiles containing a separate `ModOrder` and custom campaigns are unsupported.
+- Reads non-solid LSPK v15, v16 and v18 packages with standard
+  `Mods/<folder>/meta.lsx` in the first part. Metadata can be uncompressed,
+  zlib, LZ4 or Zstandard. The reader limits indexes to 64 MiB and metadata
+  to 2 MiB. Overrides without metadata may still load automatically in BG3.
+- Dependency notices use declarations in mod metadata. They cannot detect all
+  conflicts. Existing profile descriptors are preserved when reordering.
+  The app does not download, delete or update mods.
+- Tested with generated packages and temporary profiles. In-game verification
+  and Windows testing are still pending.
+
+### Development
+
+The Qt UI lives in `bg3mm/window.py`. Profile editing, discovery and the
+package reader are independent of Qt. Run the tests without a display or
+game install using `uv run --locked pytest -q`. Run
+`uv run --locked ruff check bg3mm tests` for lint checks.
+
+---
+
+## Original Windows project
+
+The upstream documentation below describes LaughingLeader’s Windows application.
+Its runtime requirements and release links apply to that version.
+
 LaughingLeader's Baldur's Gate 3 Mod Manager
 =======
 

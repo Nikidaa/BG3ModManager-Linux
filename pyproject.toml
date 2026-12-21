@@ -1,0 +1,31 @@
+[project]
+name = "bg3mm-linux"
+version = "0.1.0"
+description = "Native Qt load order editor for Baldur's Gate 3"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+  "PySide6-Essentials==6.10.2",
+  "defusedxml>=0.7.1",
+  "lz4>=4.3.3",
+  "zstandard>=0.23",
+]
+
+[project.gui-scripts]
+bg3mm = "bg3mm.__main__:main"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["bg3mm"]
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-qt>=4.5", "ruff>=0.9"]
+
+[tool.pytest.ini_options]
+qt_api = "pyside6"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100

@@ -1,0 +1,23 @@
+import argparse
+from pathlib import Path
+
+from PySide6.QtWidgets import QApplication
+
+from .window import Window
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Baldur’s Gate 3 Mod Manager")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--profile", type=Path, help="path to modsettings.lsx")
+    source.add_argument("--demo", action="store_true", help="use a temporary sample profile")
+    args = parser.parse_args()
+    app = QApplication([])
+    app.setStyle("Fusion")
+    window = Window(args.profile, args.demo)
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
