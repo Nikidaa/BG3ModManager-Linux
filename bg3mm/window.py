@@ -322,7 +322,7 @@ class Window(QMainWindow):
         self.issues.setVisible(bool(self.notes))
         self.issues.setText(f"Scan notes ({len(self.notes)})")
         if not p.path:
-            self.status.setText("Sample profile  ·  Changes stay in memory.")
+            self.status.setText("Demo mode  ·  Choose Setup to open your game profile.")
         elif p.dirty:
             self.status.setText("Unsaved changes  ·  Applying creates a backup.")
         else:

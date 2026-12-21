@@ -11,34 +11,32 @@ profile first and keep a copy of your settings before editing a real profile.
 
 ![Sample profile with five active mods in load order and four inactive mods](Screenshots/LinuxSample.png)
 
-## Try the sample
+## Install and start
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) on a Linux
-desktop. [Download the source ZIP](https://github.com/Nikidaa/BG3ModManager-Linux/archive/refs/heads/master.zip)
-and extract it, or clone this repository. Open a terminal in the folder
-containing `pyproject.toml` and run the following commands.
+desktop. Extract the source ZIP or clone this branch. Open a terminal in the
+extracted project folder containing `pyproject.toml` and `uv.lock`.
 
 ```sh
 uv sync --locked
-uv run --locked bg3mm --demo
+uv run --locked bg3mm
 ```
 
-The sample uses fictional mods and keeps edits in memory. Try moving a mod
-from **Inactive mods** to **Load order**, then drag it into position.
-**Apply to game** is disabled while the sample is open.
+The first launch opens profile setup. To open it again at any time, run
+`uv run --locked bg3mm --setup` or click **Setup** in the editor.
+
+**Optional demo.** `uv run --locked bg3mm --demo` skips setup, even on the first
+run. It opens fictional mods in memory with **Apply to game** disabled. Click
+**Setup** to choose a real profile without restarting the app.
 
 If you prefer pip, activate a Python 3.12–3.14 virtual environment, run
-`python -m pip install .`, then launch with `bg3mm --demo`.
+`python -m pip install .`, then launch with `bg3mm`.
 
 ## First launch and profile setup
 
 Run BG3 once to create the profile, then close the game. Place each mod’s
 `.pak` file directly in the `Mods` folder. If a download is a ZIP, extract
 the `.pak` from it and leave the package itself intact.
-
-```sh
-uv run --locked bg3mm
-```
 
 On the first normal launch, setup asks you to confirm a profile even if
 it finds only one. You can try the sample without completing setup.
@@ -52,8 +50,7 @@ it finds only one. You can try the sample without completing setup.
    setup** to remember it. Setup leaves game files unchanged.
 
 The next launch opens that profile automatically. If it moves or becomes
-unreadable, setup opens again. Choose **Setup** in the editor or run
-`uv run --locked bg3mm --setup` to change the startup profile. On Linux the
+unreadable, setup opens again. On Linux the
 preference is stored in `$XDG_CONFIG_HOME/BG3ModManager/settings.ini`, which
 defaults to `~/.config/BG3ModManager/settings.ini`.
 

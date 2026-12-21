@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from conftest import SETTINGS
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFileDialog
+from PySide6.QtWidgets import QFileDialog, QPushButton
 
 from bg3mm import setup
 from bg3mm.window import Window
@@ -185,3 +185,14 @@ def test_unreadable_saved_profile_can_be_replaced(qtbot, settings, monkeypatch):
     check(qtbot, w)
     w.setup.finish.click()
     assert setup.startup_profile() == settings
+
+
+def test_demo_can_open_setup_without_restarting(qtbot):
+    w = launch(qtbot, demo=True)
+    assert w.profile.path is None
+    assert "Setup" in w.status.text()
+    button = next(b for b in w.findChildren(QPushButton) if b.text() == "Setup")
+    qtbot.mouseClick(button, Qt.LeftButton)
+    assert w.setup.isVisible()
+    assert w.setup.steps.currentIndex() == 0
+    assert setup.startup_profile() is None
