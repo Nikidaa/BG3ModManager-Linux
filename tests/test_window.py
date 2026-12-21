@@ -64,7 +64,7 @@ def test_editor_real_files(qtbot, settings, monkeypatch):
 def test_load_failure_returns_to_picker(qtbot, tmp_path):
     w = Window(path=tmp_path / "modsettings.lsx")
     qtbot.addWidget(w)
-    qtbot.waitUntil(lambda: bool(w.error.text()))
+    qtbot.waitUntil(lambda: bool(w.setup.error.text()))
     assert w.stack.currentIndex() == 0
 
 

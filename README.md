@@ -30,7 +30,7 @@ from **Inactive mods** to **Load order**, then drag it into position.
 If you prefer pip, activate a Python 3.12–3.14 virtual environment, run
 `python -m pip install .`, then launch with `bg3mm --demo`.
 
-## Open your game profile
+## First launch and profile setup
 
 Run BG3 once to create the profile, then close the game. Place each mod’s
 `.pak` file directly in the `Mods` folder. If a download is a ZIP, extract
@@ -40,10 +40,25 @@ the `.pak` from it and leave the package itself intact.
 uv run --locked bg3mm
 ```
 
-The app searches common Steam, Flatpak and Snap locations, including secondary
-libraries listed in Steam’s `libraryfolders.vdf`. If it finds one profile, it
-opens automatically. For a custom location, choose **Browse for profile** or
-press **Ctrl+O** and select `modsettings.lsx`.
+On the first normal launch, setup asks you to confirm a profile even if
+it finds only one. You can try the sample without completing setup.
+
+1. **Choose your profile.** Select a detected profile, paste the path to
+   `modsettings.lsx`, or choose **Browse**. The app searches Steam, Flatpak and
+   Snap locations, including libraries listed in Steam’s `libraryfolders.vdf`.
+   Use **Scan again** after creating a profile or mounting another drive.
+2. **Review your profile.** Check the campaign, active mod count, settings
+   file and Mods folder. Choose **Back** to change the selection or **Finish
+   setup** to remember it. Setup leaves game files unchanged.
+
+The next launch opens that profile automatically. If it moves or becomes
+unreadable, setup opens again. Choose **Setup** in the editor or run
+`uv run --locked bg3mm --setup` to change the startup profile. On Linux the
+preference is stored in `$XDG_CONFIG_HOME/BG3ModManager/settings.ini`, which
+defaults to `~/.config/BG3ModManager/settings.ini`.
+
+**Open profile** (Ctrl+O) in the editor, `--profile`, and `--demo` apply only
+to the current session.
 
 For Steam Proton, look under the Steam library that contains BG3.
 
@@ -58,7 +73,7 @@ steamapps/compatdata/1086940/pfx/drive_c/users/steamuser/AppData/Local/
                 └── modsettings.lsx
 ```
 
-You can also open a specific profile directly.
+To open a specific profile for one session, run the following command.
 
 ```sh
 uv run --locked bg3mm --profile "/path/to/PlayerProfiles/Public/modsettings.lsx"

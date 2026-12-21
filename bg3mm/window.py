@@ -5,58 +5,24 @@ from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QComboBox,
     QFileDialog,
     QFrame,
-    QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
     QMessageBox,
-    QPushButton,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from .discovery import discover
-from .profile import Profile
+from .profile import Profile, read_settings
 from .sample import sample_profile
+from .setup import Setup, save_startup_profile, startup_profile
 from .style import STYLE, ModRow, icon
-
-
-def label(text, style=""):
-    widget = QLabel(text)
-    widget.setTextFormat(Qt.PlainText)
-    widget.setObjectName(style)
-    return widget
-
-
-def button(text, callback, symbol=None, style="", tip=""):
-    widget = QPushButton(text)
-    widget.setObjectName(style)
-    widget.setCursor(Qt.PointingHandCursor)
-    widget.clicked.connect(callback)
-    if symbol:
-        widget.setIcon(icon(symbol))
-    if tip:
-        widget.setToolTip(tip)
-        widget.setAccessibleName(text or tip)
-    return widget
-
-
-def row(*items, margins=(0, 0, 0, 0), spacing=10):
-    layout = QHBoxLayout()
-    layout.setContentsMargins(*margins)
-    layout.setSpacing(spacing)
-    for item in items:
-        if item is None:
-            layout.addStretch()
-        else:
-            layout.addWidget(item)
-    return layout
+from .widgets import button, label, row
 
 
 class Panel(QFrame):
@@ -158,7 +124,7 @@ class Loader(QThread):
 
 
 class Window(QMainWindow):
-    def __init__(self, path=None, demo=False):
+    def __init__(self, path=None, demo=False, setup=False):
         super().__init__()
         self.setWindowTitle("Baldur’s Gate 3 Mod Manager")
         self.setWindowIcon(icon("die", "#ecc384", 64))
@@ -167,10 +133,14 @@ class Window(QMainWindow):
         self.setMinimumSize(820, 560)
         self.profile = None
         self.loader = None
-        self.paths = discover()
+        self.setup = Setup()
+        self.setup.check_requested.connect(lambda path: self.load(path, review=True))
+        self.setup.finish.clicked.connect(self.finish_setup)
+        self.setup.sample.clicked.connect(lambda: self.display(sample_profile()))
+        self.setup.cancel.clicked.connect(lambda: self.stack.setCurrentIndex(1))
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
-        self.stack.addWidget(self.welcome())
+        self.stack.addWidget(self.setup)
         self.stack.addWidget(self.editor())
         self.loading = label("Reading mod packages…", "muted")
         self.loading.setAlignment(Qt.AlignCenter)
@@ -186,55 +156,40 @@ class Window(QMainWindow):
             QShortcut(key, self, activated=action)
         if demo:
             self.display(sample_profile())
-        elif path or len(self.paths) == 1:
-            self.load(path or self.paths[0])
-
-    def welcome(self):
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setAlignment(Qt.AlignCenter)
-        layout.setSpacing(16)
-        logo = QLabel()
-        logo.setPixmap(icon("die", "#ecc384", 88).pixmap(88, 88))
-        layout.addWidget(logo, alignment=Qt.AlignCenter)
-        layout.addWidget(label("BALDUR’S GATE 3", "eyebrow"), alignment=Qt.AlignCenter)
-        layout.addWidget(label("Mod Manager", "welcome"), alignment=Qt.AlignCenter)
-        if self.paths:
-            choices = QComboBox()
-            choices.setMaximumWidth(660)
-            for path in self.paths:
-                choices.addItem(str(path), path)
-            layout.addWidget(choices)
-            layout.addWidget(
-                button(
-                    "Open selected profile",
-                    lambda: self.load(choices.currentData()),
-                    style="primary",
-                )
-            )
+        elif path:
+            self.load(path)
+        elif setup:
+            self.start_setup()
+        elif saved := startup_profile():
+            self.load(saved)
         else:
-            message = label(
-                "Open PlayerProfiles / Public / modsettings.lsx from your BG3 data folder.\n"
-                "Run the game once to create it.",
-                "muted",
+            self.start_setup()
+
+    def start_setup(self, error=""):
+        current = self.profile.path if self.profile else None
+        preferred = None if error else current or startup_profile()
+        self.setup.start(preferred, self.profile is not None, error)
+        self.stack.setCurrentWidget(self.setup)
+
+    def finish_setup(self):
+        candidate = self.setup.candidate
+        if not candidate:
+            return
+        try:
+            if read_settings(candidate.path) != candidate.original:
+                raise ValueError("The profile changed on disk. Check it again before continuing.")
+        except (ValueError, OSError) as exc:
+            self.setup.choose()
+            self.setup.show_error(str(exc))
+            return
+        if not self.can_leave():
+            return
+        if not save_startup_profile(candidate.path):
+            self.alert(
+                "Setup",
+                "Could not save your startup preference. The profile will open for this session.",
             )
-            message.setAlignment(Qt.AlignCenter)
-            layout.addWidget(message)
-        layout.addSpacing(10)
-        layout.addLayout(
-            row(
-                None,
-                button("Browse for profile", self.browse, "open"),
-                button("Try sample profile", lambda: self.display(sample_profile())),
-                None,
-            )
-        )
-        self.error = label("", "gold")
-        self.error.setWordWrap(True)
-        self.error.setMaximumWidth(640)
-        self.error.setAlignment(Qt.AlignCenter)
-        layout.addWidget(self.error, alignment=Qt.AlignCenter)
-        return page
+        self.display(candidate)
 
     def editor(self):
         page = QWidget()
@@ -260,6 +215,7 @@ class Window(QMainWindow):
                 self.name,
                 button("Open profile", self.browse, "open"),
                 button("Reload", self.reload, "reload"),
+                button("Setup", lambda: self.start_setup(), tip="Change startup profile"),
                 margins=(26, 18, 26, 18),
                 spacing=14,
             )
@@ -300,6 +256,9 @@ class Window(QMainWindow):
     def browse(self):
         if self.stack.currentWidget() == self.loading:
             return
+        if self.stack.currentWidget() == self.setup:
+            self.setup.browse()
+            return
         start = self.profile.path.parent if self.profile and self.profile.path else Path.home()
         path, _ = QFileDialog.getOpenFileName(
             self, "Open BG3 profile", str(start), "BG3 profile (modsettings.lsx)"
@@ -307,7 +266,10 @@ class Window(QMainWindow):
         if path and self.can_leave():
             self.load(Path(path))
 
-    def load(self, path):
+    def load(self, path, *, review=False):
+        if self.loader:
+            return
+        self.reviewing = review
         self.stack.setCurrentWidget(self.loading)
         self.loader = Loader(path, self)
         self.loader.finished.connect(self.loaded)
@@ -317,24 +279,26 @@ class Window(QMainWindow):
         loader = self.loader
         self.loader = None
         loader.deleteLater()
-        if loader.result:
+        if self.reviewing:
+            self.stack.setCurrentWidget(self.setup)
+            if loader.result:
+                self.setup.review(loader.result)
+            else:
+                self.setup.show_error(loader.error)
+        elif loader.result:
             self.display(loader.result)
-        else:
-            self.failed(loader.error)
-
-    def failed(self, reason):
-        if self.profile:
+        elif self.profile:
             self.stack.setCurrentIndex(1)
-            self.alert("Could not open profile", reason)
+            self.alert("Could not open profile", loader.error)
         else:
-            self.stack.setCurrentIndex(0)
-            self.error.setText(reason)
+            self.start_setup(f"Could not open {loader.path.parent.name}. {loader.error}")
 
     def display(self, profile):
+        self.setup.candidate = None
         self.profile = profile
         self.stack.setCurrentIndex(1)
         name = profile.path.parent.name if profile.path else "Sample · temporary"
-        self.name.setText(self.name.fontMetrics().elidedText(name, Qt.ElideMiddle, 180))
+        self.name.setText(self.name.fontMetrics().elidedText(name, Qt.ElideMiddle, 140))
         self.name.setToolTip(str(profile.path or "In-memory sample"))
         self.campaign.setText(f"Campaign  ·  {profile.campaign.folder[:26]}")
         self.search.blockSignals(True)

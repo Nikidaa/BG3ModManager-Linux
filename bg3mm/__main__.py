@@ -11,10 +11,11 @@ def main():
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--profile", type=Path, help="path to modsettings.lsx")
     source.add_argument("--demo", action="store_true", help="use a temporary sample profile")
+    source.add_argument("--setup", action="store_true", help="choose the startup profile")
     args = parser.parse_args()
     app = QApplication([])
     app.setStyle("Fusion")
-    window = Window(args.profile, args.demo)
+    window = Window(args.profile, args.demo, args.setup)
     window.show()
     return app.exec()
 

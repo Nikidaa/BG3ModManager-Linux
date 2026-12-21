@@ -29,6 +29,10 @@ QPushButton:disabled { background: #1d222f; border-color: #2e3544; color: #737d9
 QPushButton#primary { background: #ecc384; border-color: #ecc384; color: #251b0c; }
 QPushButton#primary:hover { background: #ffda9d; }
 QPushButton#primary:disabled { background: #514638; border-color: #514638; color: #baa688; }
+#location { font-size: 13px; background: #141924; border-radius: 6px; padding: 4px; }
+#setupBrand { background: #202636; border-top-left-radius: 12px; border-bottom-left-radius: 12px; border-right: 1px solid #353d51; }
+QPushButton#link { background: transparent; padding: 3px 0; color: #bfc9df; border: 1px solid transparent; }
+QPushButton#link:hover, QPushButton#link:focus { color: #ecc384; border-bottom-color: #ecc384; }
 QPushButton#small { padding: 6px; min-width: 20px; }
 QLineEdit { background: #171b26; font-weight: 400; selection-background-color: #655039; }
 QComboBox QAbstractItemView, QToolTip, QMessageBox QTextEdit {

@@ -39,6 +39,10 @@ BUILTINS = {
 MODS_PATH = "./region[@id='ModuleSettings']/node[@id='root']/children/node[@id='Mods']/children"
 
 
+def mods_directory(path: Path) -> Path:
+    return path.parent.parent.parent / "Mods"
+
+
 def read_settings(path):
     if path.is_symlink() or not path.is_file():
         raise ValueError(f"Select a regular modsettings.lsx file at {path}")
@@ -102,7 +106,7 @@ class Profile:
         if path.name.casefold() != "modsettings.lsx":
             raise ValueError("Select the profile’s modsettings.lsx file.")
         data = read_settings(path)
-        mods, warnings = scan(path.parent.parent.parent / "Mods")
+        mods, warnings = scan(mods_directory(path))
         return cls(path, data, mods, warnings)
 
     @property
