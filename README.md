@@ -7,9 +7,13 @@ dependencies, and save the result to your game profile. The app uses Python
 and Qt 6 through PySide6.
 It runs without .NET or Wine, including when you play BG3 through Proton.
 
-**Version 0.1.0 is an early preview.** Tests cover generated packages and
-temporary profiles. In-game verification is still pending. Try the sample
-profile first and keep a copy of your settings before editing a real profile.
+**Version 0.2.0** adds first-run profile setup, automatic refresh when BG3
+downloads mods, and a demo that lets you preview installed mods using a
+temporary copy of your profile.
+
+This is an early preview. Tests cover generated packages and temporary
+profiles. In-game verification is still pending. Keep a copy of your settings
+before editing a real profile.
 
 ![Sample profile with five active mods in load order and four inactive mods](Screenshots/LinuxSample.png)
 

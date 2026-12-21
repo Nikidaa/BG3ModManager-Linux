@@ -1,6 +1,6 @@
 [project]
 name = "bg3mm-linux"
-version = "0.1.0"
+version = "0.2.0"
 description = "Native Qt load order editor for Baldur's Gate 3"
 requires-python = ">=3.12,<3.15"
 dependencies = [
