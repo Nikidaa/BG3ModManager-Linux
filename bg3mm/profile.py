@@ -9,6 +9,7 @@ from xml.etree import ElementTree as ET
 
 from defusedxml.ElementTree import DefusedXMLParser
 
+from .discovery import mods_directory
 from .packages import Mod, scan
 
 CAMPAIGNS = {
@@ -64,9 +65,13 @@ def parse_settings(data):
 
 
 class Profile:
-    def __init__(self, path: Path | None, data: bytes, installed: dict[str, Mod], warnings):
+    def __init__(
+        self, path: Path, data: bytes, installed: dict[str, Mod], warnings, directory, watched
+    ):
         _, group = parse_settings(data)
         self.path = path
+        self.directory = directory
+        self.watched = watched
         self.original = data
         self.warnings = list(warnings)
         saved = {}
@@ -98,12 +103,18 @@ class Profile:
         self.saved_order = self.active.copy()
 
     @classmethod
-    def open(cls, path: Path):
+    def open(cls, path: Path, *, directory=None):
         if path.name.casefold() != "modsettings.lsx":
             raise ValueError("Select the profile’s modsettings.lsx file.")
         data = read_settings(path)
-        mods, warnings = scan(path.parent.parent.parent / "Mods")
-        return cls(path, data, mods, warnings)
+        directory = directory or mods_directory(path)
+        watched = set()
+        mods, warnings = scan(directory, watched=watched)
+        return cls(path, data, mods, warnings, directory, watched)
+
+    @property
+    def installed_count(self):
+        return sum(bool(mod.package) for mod in self.mods.values())
 
     @property
     def dirty(self):

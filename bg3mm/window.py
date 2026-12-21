@@ -1,62 +1,30 @@
 from html import escape
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QShortcut
+from PySide6.QtCore import Qt, QThread, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QComboBox,
+    QApplication,
     QFileDialog,
     QFrame,
-    QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
     QMessageBox,
-    QPushButton,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from .discovery import discover
-from .profile import Profile
-from .sample import sample_profile
+from .monitor import GameMonitor
+from .profile import Profile, read_settings
+from .sample import DemoSession
+from .setup import Setup, save_startup_profile, startup_profile
 from .style import STYLE, ModRow, icon
-
-
-def label(text, style=""):
-    widget = QLabel(text)
-    widget.setTextFormat(Qt.PlainText)
-    widget.setObjectName(style)
-    return widget
-
-
-def button(text, callback, symbol=None, style="", tip=""):
-    widget = QPushButton(text)
-    widget.setObjectName(style)
-    widget.setCursor(Qt.PointingHandCursor)
-    widget.clicked.connect(callback)
-    if symbol:
-        widget.setIcon(icon(symbol))
-    if tip:
-        widget.setToolTip(tip)
-        widget.setAccessibleName(text or tip)
-    return widget
-
-
-def row(*items, margins=(0, 0, 0, 0), spacing=10):
-    layout = QHBoxLayout()
-    layout.setContentsMargins(*margins)
-    layout.setSpacing(spacing)
-    for item in items:
-        if item is None:
-            layout.addStretch()
-        else:
-            layout.addWidget(item)
-    return layout
+from .widgets import button, label, row
 
 
 class Panel(QFrame):
@@ -136,7 +104,7 @@ class Panel(QFrame):
         elif self.active:
             self.empty.setText("Activate a mod to add it to the load order.")
         else:
-            self.empty.setText("No inactive mods.\nPlace .pak files in Mods and reload.")
+            self.empty.setText("No inactive mods.\nDownload mods in BG3 or add .pak files to Mods.")
         if self.active:
             self.list.setDragDropMode(
                 QAbstractItemView.NoDragDrop if query else QAbstractItemView.InternalMove
@@ -147,18 +115,19 @@ class Loader(QThread):
     def __init__(self, path, parent):
         super().__init__(parent)
         self.path = path
+        self.open_profile = parent.demo.open if parent.demo else Profile.open
         self.result = None
         self.error = "Could not load profile."
 
     def run(self):
         try:
-            self.result = Profile.open(self.path)
+            self.result = self.open_profile(self.path)
         except (ValueError, OSError) as exc:
             self.error = str(exc)
 
 
 class Window(QMainWindow):
-    def __init__(self, path=None, demo=False):
+    def __init__(self, path=None, demo=False, setup=False, skip_setup=False):
         super().__init__()
         self.setWindowTitle("Baldur’s Gate 3 Mod Manager")
         self.setWindowIcon(icon("die", "#ecc384", 64))
@@ -167,10 +136,18 @@ class Window(QMainWindow):
         self.setMinimumSize(820, 560)
         self.profile = None
         self.loader = None
-        self.paths = discover()
+        self.monitor = GameMonitor(self)
+        self.monitor.changed.connect(self.sync_files)
+        self.pending_changes = False
+        self.demo = None
+        self.setup = Setup()
+        self.setup.check_requested.connect(lambda path: self.load(path, review=True))
+        self.setup.finish.clicked.connect(self.finish_setup)
+        self.setup.sample.clicked.connect(lambda: self.start_demo(skip_setup=True))
+        self.setup.cancel.clicked.connect(self.cancel_setup)
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
-        self.stack.addWidget(self.welcome())
+        self.stack.addWidget(self.setup)
         self.stack.addWidget(self.editor())
         self.loading = label("Reading mod packages…", "muted")
         self.loading.setAlignment(Qt.AlignCenter)
@@ -185,56 +162,55 @@ class Window(QMainWindow):
         ):
             QShortcut(key, self, activated=action)
         if demo:
-            self.display(sample_profile())
-        elif path or len(self.paths) == 1:
-            self.load(path or self.paths[0])
-
-    def welcome(self):
-        page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setAlignment(Qt.AlignCenter)
-        layout.setSpacing(16)
-        logo = QLabel()
-        logo.setPixmap(icon("die", "#ecc384", 88).pixmap(88, 88))
-        layout.addWidget(logo, alignment=Qt.AlignCenter)
-        layout.addWidget(label("BALDUR’S GATE 3", "eyebrow"), alignment=Qt.AlignCenter)
-        layout.addWidget(label("Mod Manager", "welcome"), alignment=Qt.AlignCenter)
-        if self.paths:
-            choices = QComboBox()
-            choices.setMaximumWidth(660)
-            for path in self.paths:
-                choices.addItem(str(path), path)
-            layout.addWidget(choices)
-            layout.addWidget(
-                button(
-                    "Open selected profile",
-                    lambda: self.load(choices.currentData()),
-                    style="primary",
-                )
-            )
+            self.start_demo(skip_setup)
+        elif path:
+            self.load(path)
+        elif setup:
+            self.start_setup()
+        elif saved := startup_profile():
+            self.load(saved)
         else:
-            message = label(
-                "Open PlayerProfiles / Public / modsettings.lsx from your BG3 data folder.\n"
-                "Run the game once to create it.",
-                "muted",
+            self.start_setup()
+
+    def start_demo(self, skip_setup):
+        self.demo = DemoSession()
+        self.setWindowTitle("Baldur’s Gate 3 Mod Manager · Demo")
+        self.save.setText("Apply to demo")
+        if skip_setup:
+            self.display(self.demo.open(self.demo.paths[0]))
+        else:
+            self.start_setup()
+
+    def start_setup(self, error=""):
+        current = self.profile.path if self.profile else None
+        preferred = current if self.demo else current or startup_profile()
+        self.setup.start(None if error else preferred, self.profile is not None, error, self.demo)
+        self.stack.setCurrentWidget(self.setup)
+
+    def cancel_setup(self):
+        self.stack.setCurrentIndex(1)
+        if self.pending_changes:
+            self.sync_files()
+
+    def finish_setup(self):
+        candidate = self.setup.candidate
+        if not candidate:
+            return
+        try:
+            if read_settings(candidate.path) != candidate.original:
+                raise ValueError("The profile changed on disk. Check it again before continuing.")
+        except (ValueError, OSError) as exc:
+            self.setup.choose()
+            self.setup.show_error(str(exc))
+            return
+        if not self.can_leave():
+            return
+        if not self.demo and not save_startup_profile(candidate.path):
+            self.alert(
+                "Setup",
+                "Could not save your startup preference. The profile will open for this session.",
             )
-            message.setAlignment(Qt.AlignCenter)
-            layout.addWidget(message)
-        layout.addSpacing(10)
-        layout.addLayout(
-            row(
-                None,
-                button("Browse for profile", self.browse, "open"),
-                button("Try sample profile", lambda: self.display(sample_profile())),
-                None,
-            )
-        )
-        self.error = label("", "gold")
-        self.error.setWordWrap(True)
-        self.error.setMaximumWidth(640)
-        self.error.setAlignment(Qt.AlignCenter)
-        layout.addWidget(self.error, alignment=Qt.AlignCenter)
-        return page
+        self.display(candidate)
 
     def editor(self):
         page = QWidget()
@@ -260,6 +236,7 @@ class Window(QMainWindow):
                 self.name,
                 button("Open profile", self.browse, "open"),
                 button("Reload", self.reload, "reload"),
+                button("Setup", lambda: self.start_setup(), tip="Change startup profile"),
                 margins=(26, 18, 26, 18),
                 spacing=14,
             )
@@ -274,13 +251,17 @@ class Window(QMainWindow):
         shield.setPixmap(icon("shield", "#ecc384").pixmap(18, 18))
         self.campaign = label("")
         self.issues = button("", self.show_issues, style="issues")
+        self.folder_button = button("Mods folder", self.open_mods, "open")
         self.search = QLineEdit()
-        self.search.setFixedWidth(260)
+        self.search.setMaximumWidth(260)
+        self.search.setMinimumWidth(140)
         self.search.addAction(icon("search", "#a4acbf"), QLineEdit.LeadingPosition)
         self.search.setPlaceholderText("Find mods or authors")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(lambda: self.refresh())
-        body.addLayout(row(shield, self.campaign, None, self.issues, self.search))
+        tools = row(shield, self.campaign, self.folder_button, None, self.issues, self.search)
+        tools.setStretch(5, 2)
+        body.addLayout(tools)
         self.active, self.inactive = Panel(True), Panel(False)
         for panel in (self.active, self.inactive):
             panel.toggle.connect(lambda source=panel: self.toggle(source))
@@ -297,8 +278,29 @@ class Window(QMainWindow):
         body.addLayout(footer)
         return page
 
+    def open_mods(self):
+        directory = self.profile.directory
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(directory))):
+            self.alert("Mods folder", f"Could not open {directory}")
+
+    def sync_files(self):
+        if not self.profile:
+            return
+        if self.loader or QApplication.activeModalWidget():
+            self.monitor.schedule()
+            return
+        if self.stack.currentWidget() == self.setup or self.profile.dirty:
+            self.pending_changes = True
+            if self.profile.dirty:
+                self.update_status()
+            return
+        self.load(self.profile.path, automatic=True)
+
     def browse(self):
         if self.stack.currentWidget() == self.loading:
+            return
+        if self.stack.currentWidget() == self.setup:
+            self.setup.browse()
             return
         start = self.profile.path.parent if self.profile and self.profile.path else Path.home()
         path, _ = QFileDialog.getOpenFileName(
@@ -307,7 +309,11 @@ class Window(QMainWindow):
         if path and self.can_leave():
             self.load(Path(path))
 
-    def load(self, path):
+    def load(self, path, *, review=False, automatic=False):
+        if self.loader:
+            return
+        self.automatic = automatic
+        self.reviewing = review
         self.stack.setCurrentWidget(self.loading)
         self.loader = Loader(path, self)
         self.loader.finished.connect(self.loaded)
@@ -317,29 +323,51 @@ class Window(QMainWindow):
         loader = self.loader
         self.loader = None
         loader.deleteLater()
-        if loader.result:
-            self.display(loader.result)
-        else:
-            self.failed(loader.error)
-
-    def failed(self, reason):
-        if self.profile:
+        if self.reviewing:
+            self.stack.setCurrentWidget(self.setup)
+            if loader.result:
+                self.setup.review(loader.result)
+            else:
+                self.setup.show_error(loader.error)
+        elif loader.result:
+            self.display(loader.result, keep_search=self.automatic)
+        elif self.automatic:
             self.stack.setCurrentIndex(1)
-            self.alert("Could not open profile", reason)
+            self.status.setText("Could not refresh game files. Press F5 to retry.")
+            self.status.setToolTip(escape(loader.error))
+        elif self.profile:
+            self.stack.setCurrentIndex(1)
+            self.alert("Could not open profile", loader.error)
         else:
-            self.stack.setCurrentIndex(0)
-            self.error.setText(reason)
+            self.start_setup(f"Could not open {loader.path.parent.name}. {loader.error}")
 
-    def display(self, profile):
+    def display(self, profile, *, keep_search=False):
+        if self.profile is None or self.profile.path != profile.path:
+            self.monitor.stop()
+        self.pending_changes = False
+        if self.monitor.watch(profile):
+            profile.warnings.append(
+                "Some game files cannot be watched. Press F5 after downloading mods."
+            )
+        self.setup.candidate = None
         self.profile = profile
         self.stack.setCurrentIndex(1)
-        name = profile.path.parent.name if profile.path else "Sample · temporary"
-        self.name.setText(self.name.fontMetrics().elidedText(name, Qt.ElideMiddle, 180))
-        self.name.setToolTip(str(profile.path or "In-memory sample"))
+        name = profile.path.parent.name
+        if self.demo:
+            if profile.path in self.demo.paths:
+                name = f"Sample · {name}"
+            else:
+                name = f"Demo · {self.demo.imports[profile.path].parent.name}"
+        self.name.setText(self.name.fontMetrics().elidedText(name, Qt.ElideMiddle, 140))
+        self.name.setToolTip(str(profile.path))
         self.campaign.setText(f"Campaign  ·  {profile.campaign.folder[:26]}")
-        self.search.blockSignals(True)
-        self.search.clear()
-        self.search.blockSignals(False)
+        self.folder_button.setText(f"Mods folder ({profile.installed_count})")
+        self.folder_button.setEnabled(profile.directory in profile.watched)
+        self.folder_button.setToolTip(escape(str(profile.directory)))
+        if not keep_search:
+            self.search.blockSignals(True)
+            self.search.clear()
+            self.search.blockSignals(False)
         self.refresh()
 
     def refresh(self, selected=None):
@@ -357,8 +385,15 @@ class Window(QMainWindow):
         self.notes = p.notes()
         self.issues.setVisible(bool(self.notes))
         self.issues.setText(f"Scan notes ({len(self.notes)})")
-        if not p.path:
-            self.status.setText("Sample profile  ·  Changes stay in memory.")
+        if self.pending_changes and not p.dirty:
+            self.monitor.schedule()
+        if self.pending_changes and p.dirty:
+            self.status.setText("Game files changed. Your edits are unsaved. Press F5 to reload.")
+        elif self.demo and p.path in self.demo.paths and not p.dirty:
+            self.status.setText("Demo samples only. Open Setup to find installed mods.")
+        elif self.demo:
+            state = "Unsaved changes" if p.dirty else "Demo mode"
+            self.status.setText(f"{state}  ·  Demo files are deleted on exit.")
         elif p.dirty:
             self.status.setText("Unsaved changes  ·  Applying creates a backup.")
         else:
@@ -430,32 +465,44 @@ class Window(QMainWindow):
 
     def reload(self):
         if self.stack.currentIndex() == 1 and self.can_leave():
-            if self.profile.path:
-                self.load(self.profile.path)
-            else:
-                self.display(sample_profile())
+            self.load(self.profile.path)
 
     def apply_changes(self):
         if self.stack.currentIndex() != 1 or not self.save.isEnabled():
             return
         warning = f"Check the {len(self.notes)} scan note(s) before saving.\n" if self.notes else ""
+        prompt = (
+            "Back up and replace the temporary demo file?"
+            if self.demo
+            else "Close BG3 first. Back up and replace this file?"
+        )
         if not self.alert(
             "Apply load order",
-            f"{warning}Close BG3 first. Back up and replace this file?\n\n{self.profile.path}",
+            f"{warning}{prompt}\n\n{self.profile.path}",
             True,
         ):
             return
+        self.monitor.pause_settings()
         try:
             backup = self.profile.save()
         except (OSError, ValueError) as exc:
             self.alert("Save failed", str(exc))
             return
+        finally:
+            self.monitor.watch(self.profile)
         self.refresh()
-        self.status.setText("Applied  ·  Backup saved beside modsettings.lsx")
+        self.status.setText(
+            "Demo saved  ·  Backup and changes last until exit."
+            if self.demo
+            else "Applied  ·  Backup saved beside modsettings.lsx"
+        )
         self.status.setToolTip(str(backup))
 
     def closeEvent(self, event):
         if self.stack.currentWidget() == self.loading or not self.can_leave():
             event.ignore()
         else:
+            self.monitor.stop()
+            if self.demo:
+                self.demo.close()
             event.accept()
